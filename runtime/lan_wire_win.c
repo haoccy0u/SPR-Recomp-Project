@@ -18,14 +18,11 @@ static struct {
     HANDLE worker;
     BCRYPT_ALG_HANDLE alg;
     BCRYPT_KEY_HANDLE key;
+    LanAdapter cloud;
     uint64_t id;
     uint32_t counter;
     uint8_t tx[CAP], rx[CAP];
 } wire = {.fd = INVALID_SOCKET};
-
-static int is_private(uint32_t ip) {
-    return ip == INADDR_LOOPBACK || (ip >> 24) == 10 || (ip >> 20) == 0xac1 || (ip >> 16) == 0xc0a8;
-}
 
 static int nibble(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -40,7 +37,7 @@ int lan_parse(LanOptions *o, const char *role, const char *ip, const char *port,
     if (!role || !ip || !key || strlen(key) != 32) return 0;
     if (!strcmp(role, "host")) v.host = 1;
     else if (strcmp(role, "guest")) return 0;
-    if (InetPtonA(AF_INET, ip, &addr) != 1 || !is_private(v.ip = ntohl(addr.s_addr))) return 0;
+    if (InetPtonA(AF_INET, ip, &addr) != 1 || !lan_private(v.ip = ntohl(addr.s_addr))) return 0;
     if (port && *port) {
         if (strlen(port) > 5 || strspn(port, "0123456789") != strlen(port)) return 0;
         unsigned long n = strtoul(port, NULL, 10);
@@ -66,7 +63,7 @@ void lan_format_invitation(const LanOptions *o, char text[80]) {
     IN_ADDR addr;
     addr.s_addr = htonl(o->ip);
     if (!InetNtopA(AF_INET, &addr, ip, sizeof ip)) { text[0] = 0; return; }
-    int pos = snprintf(text, 80, "SPR1-%s-%u-", ip, o->port);
+    int pos = snprintf(text, 80, "%s-%s-%u-", o->uu ? "SPRU1" : "SPR1", ip, o->port);
     for (size_t i = 0; i < sizeof o->key; i++) snprintf(text + pos + 2 * i, 3, "%02x", o->key[i]);
 }
 
@@ -78,14 +75,19 @@ int lan_invitation(LanOptions *o, const char *text) {
     char copy[80];
     memcpy(copy, text, len);
     copy[len] = 0;
-    if (strncmp(copy, "SPR1-", 5)) return 0;
-    char *ip = copy + 5, *port = strchr(ip, '-');
+    int uu = !strncmp(copy, "SPRU1-", 6);
+    if (!uu && strncmp(copy, "SPR1-", 5)) return 0;
+    char *ip = copy + (uu ? 6 : 5), *port = strchr(ip, '-');
     if (!port) return 0;
     *port++ = 0;
     char *key = strchr(port, '-');
     if (!key || port == key) return 0;
     *key++ = 0;
-    return lan_parse(o, "guest", ip, port, key);
+    LanOptions parsed;
+    if (!lan_parse(&parsed, "guest", ip, port, key) || (uu && parsed.ip == INADDR_LOOPBACK)) return 0;
+    parsed.uu = uu;
+    *o = parsed;
+    return 1;
 }
 
 // Bind a join to the game's security configuration without sending or logging its secret.
@@ -116,6 +118,7 @@ uint64_t lan_wire_id(void) { return wire.id; }
 
 int lan_wire_send(LanEndpoint to, const LanHeader *h, const void *data, size_t len) {
     if (len > LAN_DATA_MAX || wire.fd == INVALID_SOCKET || !to.port || wire.counter == UINT32_MAX) return 0;
+    if (wire.cloud.index && !lan_on_link(&wire.cloud, ntohl(to.address))) return 0;
     struct sockaddr_in dst = {.sin_family = AF_INET, .sin_port = to.port};
     dst.sin_addr.s_addr = to.address;
     LanHeader header = *h;
@@ -132,7 +135,8 @@ int lan_wire_send(LanEndpoint to, const LanHeader *h, const void *data, size_t l
 
 static void handle_packet(const struct sockaddr_in *from, int size) {
     uint32_t ip = ntohl(from->sin_addr.s_addr);
-    if (size < (int)(PREFIX + sizeof(LanHeader)) || !is_private(ip) ||
+    if (size < (int)(PREFIX + sizeof(LanHeader)) || !lan_private(ip) ||
+        (wire.cloud.index && !lan_on_link(&wire.cloud, ip)) ||
         (ip == INADDR_LOOPBACK) != (lan_options.ip == INADDR_LOOPBACK)) return;
     if (!lan_options.host && (ip != lan_options.ip || ntohs(from->sin_port) != lan_options.port)) return;
     uint64_t id;
@@ -198,6 +202,20 @@ int lan_wire_open(const LanOptions *o) {
     if (WSAStartup(MAKEWORD(2, 2), &wsa)) return 0;
     struct sockaddr_in local = {.sin_family = AF_INET, .sin_port = htons(o->host ? o->port : 0)};
     local.sin_addr.s_addr = htonl(o->host || o->ip == INADDR_LOOPBACK ? o->ip : INADDR_ANY);
+    if (o->uu) {
+        // Recheck immediately before opening. A stale UU address must never
+        // silently fall back to the PC's default route or another tunnel.
+        LanAdapter adapters[LAN_ADAPTER_MAX];
+        int count = lan_adapters(adapters, LAN_ADAPTER_MAX);
+        int i = lan_uu_adapter(adapters, count, o);
+        if (i < 0) {
+            lan_log("no matching UU cloud LAN adapter");
+            lan_wire_close();
+            return 0;
+        }
+        wire.cloud = adapters[i];
+        local.sin_addr.s_addr = htonl(wire.cloud.ip);
+    }
     int yes = 1, ttl = 1, bytes = 1024 * 1024;
     if (!lan_random(&wire.id, sizeof wire.id) || !wire.id ||
         BCryptOpenAlgorithmProvider(&wire.alg, BCRYPT_AES_ALGORITHM, NULL, 0) ||
@@ -209,7 +227,9 @@ int lan_wire_open(const LanOptions *o) {
                          WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
     wire.readable = WSACreateEvent();
     wire.stop = WSACreateEvent();
+    DWORD route = htonl(wire.cloud.index); // IP_UNICAST_IF expects network byte order.
     if (wire.fd == INVALID_SOCKET || !wire.readable || !wire.stop ||
+        (route && setsockopt(wire.fd, IPPROTO_IP, IP_UNICAST_IF, (const char *)&route, sizeof route)) ||
         setsockopt(wire.fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&yes, sizeof yes) ||
         setsockopt(wire.fd, IPPROTO_IP, IP_TTL, (const char *)&ttl, sizeof ttl) ||
         bind(wire.fd, (struct sockaddr *)&local, sizeof local) ||

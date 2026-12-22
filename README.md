@@ -1,11 +1,13 @@
 # SPR Recomp
 
-## Windows local play preview
+## Windows local play and UU cloud LAN
 
-This branch adds opt-in LAN rooms for the ship radio and keeps the Vulkan batching changes below.
-Run `SPR-LAN.cmd` from the installed game folder, or use `spr-recomp.exe --lan`.
-The host shares a new invitation privately. Each guest pastes it into the launcher.
-Everyone chooses **Local Play** at the radio. The usual launch stays offline.
+Play with two to four people on a local network or in a shared UU cloud LAN room.
+Run `SPR-LAN.cmd` in the installed game folder or use `spr-recomp.exe --lan`.
+The host picks a network and shares one private invitation. For UU, join the same
+room in the UU client and leave it connected. Guests can paste the entire message
+and test the host before launching. Everyone chooses **Local Play** at the ship radio.
+The usual launch stays offline. This branch keeps the Vulkan batching changes below.
 
 See [the Windows LAN guide](docs/lan.md) for setup, validation and current limitations.
 Everyone needs the same build and matching game version on their own PC.

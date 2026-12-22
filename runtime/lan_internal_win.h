@@ -10,6 +10,30 @@
 
 #define LAN_DATA_MAX 65400
 #define LAN_BROADCAST 255
+#define LAN_ADAPTER_MAX 48
+typedef struct {
+    uint32_t ip, mask, index; // host byte order
+    uint64_t preference;
+    int uu;
+    wchar_t label[128];
+} LanAdapter;
+int lan_private(uint32_t ip);
+int lan_is_uu(const wchar_t *description);
+int lan_adapters(LanAdapter *out, int capacity);
+int lan_on_link(const LanAdapter *adapter, uint32_t ip);
+int lan_uu_adapter(const LanAdapter *list, int n, const LanOptions *o);
+
+#define LAN_MESSAGE_MAX 512
+#define LAN_ROOM_ID_MAX 15
+int lan_room_id(const wchar_t *input, wchar_t id[LAN_ROOM_ID_MAX]);
+int lan_read_message(const wchar_t *text, LanOptions *out, wchar_t id[LAN_ROOM_ID_MAX]);
+void lan_share_message(const LanOptions *o, const wchar_t *id, int chinese, wchar_t text[LAN_MESSAGE_MAX]);
+
+// A launcher check talks only to the host from an explicit invitation.
+typedef struct { uint32_t ms; uint8_t players, limit; } LanReach;
+int lan_check_begin(void);
+int lan_check_poll(LanReach *result);
+
 typedef struct { uint32_t address; uint16_t port; } LanEndpoint; // network order
 typedef struct {
     uint64_t target, cookie;

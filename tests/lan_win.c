@@ -141,11 +141,68 @@ static void receive_packet(int from, int tag) {
     for (unsigned i = 0; i < sizeof data; i++) CHECK(data[i] == (uint8_t)tag);
 }
 
+static void check_host(int members_expected) {
+    int state = (int)C(L_STATE, 0);
+    CHECK(lan_check_begin() && !lan_check_begin());
+    LanReach result = {0};
+    int r;
+    while (!(r = lan_check_poll(&result))) Sleep(10);
+    CHECK(r == (members_expected < 0 ? -1 : 1));
+    if (r == 1) {
+        CHECK(result.players == members_expected && result.limit == (members_expected ? 4 : 0));
+        CHECK(result.ms < 2000);
+    }
+    CHECK(C(L_STATE, 0) == state);
+}
+
+static void adapter_tests(void) {
+    CHECK(lan_is_uu(L"UU Lanplay Wintun Tunnel"));
+    CHECK(lan_is_uu(L"UU P2P LAN Play Wintun Tunnel #3"));
+    CHECK(!lan_is_uu(NULL) && !lan_is_uu(L"UU Lanplay Wintun Tunnel extra"));
+    CHECK(!lan_is_uu(L"Netease UU TAP-Win32 Adapter V9.21") && !lan_is_uu(L"Other Wintun Tunnel"));
+    LanAdapter net[] = {{.ip = 0xac130113, .mask = 0xffffff00, .index = 4},
+                        {.ip = 0xac130107, .mask = 0xffffff00, .index = 15, .uu = 1}};
+    LanOptions o = {.ip = 0xac130113, .uu = 1};
+    CHECK(lan_uu_adapter(net, 1, &o) < 0 && lan_uu_adapter(net, 2, &o) == 1);
+    o.host = 1;
+    CHECK(lan_uu_adapter(net, 2, &o) < 0);
+    o.ip = net[1].ip;
+    CHECK(lan_uu_adapter(net, 2, &o) == 1);
+    CHECK(!lan_on_link(net+1, 0xac130107 + 256) && !lan_on_link(net+1, 0xac130100));
+    CHECK(!lan_on_link(net+1, 0xac1301ff) && !lan_on_link(net+1, 0x7f000001));
+}
+
+static void invite_tests(const LanOptions *host) {
+    LanOptions guest;
+    wchar_t id[LAN_ROOM_ID_MAX], message[LAN_MESSAGE_MAX], two[LAN_MESSAGE_MAX];
+    CHECK(lan_room_id(L"  01357 ", id) && !wcscmp(id, L"UU01357"));
+    CHECK(lan_room_id(L"Join uu01357 in UU", id) && !wcscmp(id, L"UU01357"));
+    CHECK(!lan_room_id(L"UU123", id) && !lan_room_id(L"UU12345 and UU54321", id));
+    CHECK(!lan_read_message(L"UU12345", &guest, id));
+    for (int i = 0; i < 2; ++i) {
+        lan_share_message(host, L"UU01357", i, message);
+        CHECK(lan_read_message(message, &guest, id) && guest.uu == host->uu);
+        CHECK(!wcscmp(id, host->uu ? L"UU01357" : L""));
+        CHECK(guest.ip == host->ip && guest.port == host->port && !memcmp(guest.key, host->key, 16));
+        swprintf(two, LAN_MESSAGE_MAX, L"Join with %ls.\r\n", message);
+        CHECK(lan_read_message(two, &guest, id) && guest.ip == host->ip && guest.uu == host->uu);
+        swprintf(two, LAN_MESSAGE_MAX, L"%ls.invalid", message);
+        CHECK(!lan_read_message(two, &guest, id));
+        swprintf(two, LAN_MESSAGE_MAX, L"%ls\n%ls", message, message);
+        CHECK(!lan_read_message(two, &guest, id));
+        message[wcslen(message) - 1] = 0;
+        CHECK(!lan_read_message(message, &guest, id));
+    }
+    lan_share_message(host, L"", 0, message);
+    CHECK(lan_read_message(message, &guest, id) && guest.uu == host->uu && !id[0]);
+}
+
 int main(int argc, char **argv) {
     CHECK(argc == 4);
     setvbuf(stdout, NULL, _IONBF, 0);
     const char *key = getenv("LAN_TEST_INVITE");
     LanOptions o;
+    adapter_tests();
     CHECK(!lan_parse(&o, argv[1], "203.0.113.1", NULL, key));
     CHECK(!lan_parse(&o, argv[1], "0.0.0.0", NULL, key));
     CHECK(!lan_parse(&o, argv[1], "192.168.1.1", "65536", key));
@@ -165,7 +222,23 @@ int main(int argc, char **argv) {
     CHECK(lan_invitation(&parsed, padded));
     snprintf(padded, sizeof padded, "%s extra", text);
     CHECK(!lan_invitation(&parsed, padded));
+    invite_tests(&o);
+    o.uu = 1;
+    invite_tests(&o);
+    lan_format_invitation(&o, text);
+    CHECK(!strncmp(text, "SPRU1-", 6) && lan_invitation(&parsed, text) && parsed.uu &&
+          !parsed.host && parsed.ip == o.ip && !memcmp(parsed.key, o.key, sizeof o.key));
+    o.ip = INADDR_LOOPBACK;
+    lan_format_invitation(&o, text);
+    CHECK(!lan_invitation(&parsed, text));
     CHECK(lan_parse(&o, argv[1], "127.0.0.1", argv[2], key));
+    if (getenv("LAN_FIXTURE_UU")) {
+        LanAdapter adapters[LAN_ADAPTER_MAX];
+        int n = lan_adapters(adapters, LAN_ADAPTER_MAX);
+        CHECK(n && adapters[0].uu);
+        o.ip = adapters[0].ip; // The other fixtures run on this same PC.
+        o.uu = 1;
+    }
     o.signal = signal_event;
     CHECK(lan_configure(&o));
     snprintf(user.name, sizeof user.name, "%s", argv[3]);
@@ -179,7 +252,8 @@ int main(int argc, char **argv) {
     while (fgets(line, sizeof line, stdin)) {
         int a = 0, b = 0;
         CHECK(sscanf(line, "%31s%d%d", cmd, &a, &b) >= 1);
-        if (!strcmp(cmd, "create")) open_room(a);
+        if (!strcmp(cmd, "check")) check_host(a);
+        else if (!strcmp(cmd, "create")) open_room(a);
         else if (!strcmp(cmd, "scan")) scan(a);
         else if (!strcmp(cmd, "join")) join(a);
         else if (!strcmp(cmd, "members")) members(a, b);

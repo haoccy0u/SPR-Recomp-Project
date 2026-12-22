@@ -1,6 +1,7 @@
-"""Run isolated Windows LDN and guest socket tests over loopback, without game files.
+"""Run isolated Windows LDN and guest socket tests on this PC, without game files.
 
 python tests/lan_win_test.py --cc path/to/clang.exe
+Add --uu-local to bind the active UU adapter's own address instead of loopback.
 """
 import argparse
 from contextlib import ExitStack
@@ -75,10 +76,13 @@ def run(exe):
             return Player(stack, exe, port, invitation, name, host=name == "host")
 
         host = player("host")
+        a = player("a")
+        a("check 0")
         host("create", "members 1 0")
         outsider = player("outsider", secrets.token_hex(16))
-        outsider("scan 0")
-        a, b, c, extra = (player(n) for n in ("a", "b", "c", "extra"))
+        outsider("scan 0", "check -1")
+        a("check 1")
+        b, c, extra = (player(n) for n in ("b", "c", "extra"))
         a("scan 3", "scan 4", "scan 1", "join 1", "join 2", "join 3")
         host("policy 1")
         a("join 5")
@@ -86,7 +90,8 @@ def run(exe):
         a("join", "members 2 1")
         b("scan 1", "join")
         c("scan 1", "join")
-        extra("scan 1", "join 4")
+        extra("check 4", "scan 1", "join 4")
+        print("PASS authenticated host checks before recruitment, in room, at capacity and with a wrong key")
         for i, p in enumerate([host, a, b, c]):
             p(f"members 4 {i}", "send -1 1")
         print("PASS invitation, room filters, admission policy, versions and four-player limit")
@@ -129,16 +134,21 @@ def run(exe):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--uu-local", action="store_true", help="test locally on the active UU cloud LAN address")
     parser.add_argument("--cc", default=os.environ.get("CC") or shutil.which("clang") or shutil.which("gcc"))
     args = parser.parse_args()
     if os.name != "nt" or not args.cc:
         parser.error("use a Windows C compiler, for example the bundled LLVM-MinGW clang.exe")
     out = ROOT / "build/tests/lan"
     out.mkdir(parents=True, exist_ok=True)
-    exe = out / "probe.exe"
-    sources = ["tests/lan_win.c"] + [f"runtime/lan_{n}_win.c" for n in ("wire", "room", "socket")]
+    exe = out / ("probe-uu.exe" if args.uu_local else "probe.exe")
+    if args.uu_local:
+        os.environ["LAN_FIXTURE_UU"] = "1"
+    else:
+        os.environ.pop("LAN_FIXTURE_UU", None)
+    sources = ["tests/lan_win.c"] + [f"runtime/lan_{n}_win.c" for n in ("wire", "room", "socket", "adapter", "invite")]
     subprocess.run([args.cc, "-std=gnu11", "-D_WIN32_WINNT=0x0A00", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "-Iruntime", *sources, "-lws2_32", "-lbcrypt", "-o", exe], cwd=ROOT, check=True)
+                    "-Iruntime", *sources, "-lws2_32", "-liphlpapi", "-lbcrypt", "-o", exe], cwd=ROOT, check=True)
     run(exe)
 
 

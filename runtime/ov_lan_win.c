@@ -130,10 +130,7 @@ static int start_lan(LanOptions *o) {
 
 int lan_prompt(void) {
     int chinese = !strncmp(ov_language(), "zh", 2);
-    if (!lan_dialog(&selected, chinese)) return 0;
-    if (start_lan(&selected)) return 1;
-    lan_dialog_error(chinese);
-    return 0;
+    return lan_dialog(&selected, chinese, start_lan);
 }
 
 void lan_install(void) {
@@ -146,9 +143,10 @@ void lan_install(void) {
         report("invalid invitation or LAN address, staying offline");
         return;
     }
+    if (!selected.port) o.uu = getenv("SPR_LAN_UU") && !strcmp(getenv("SPR_LAN_UU"), "1");
     if (!selected.port && !start_lan(&o))
         rt_fatal("LAN: could not open the selected network endpoint before boot");
     for (size_t i = 0; i < sizeof imports / sizeof *imports; i++)
         hostfn_add_override(imports[i].name, imports[i].fn);
-    rt_log("LAN: %s, UDP %u, local wireless only", role, o.port);
+    rt_log("LAN: %s, UDP %u, %s", role, o.port, o.uu ? "UU cloud LAN" : "local wireless only");
 }

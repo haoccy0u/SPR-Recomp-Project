@@ -13,7 +13,7 @@
 #define A(i) args[i]
 #define P(i) ((void *)(uintptr_t)A(i))
 
-enum { FIND = 1, OFFER, JOIN, ROOM, DENIED, PING, LEAVE, CLOSED, DATA };
+enum { FIND = 1, OFFER, JOIN, ROOM, DENIED, PING, LEAVE, CLOSED, DATA, CHECK_HOST, HOST_ALIVE };
 
 typedef struct {
     LanEndpoint ep;
@@ -39,6 +39,14 @@ LanOptions lan_options;
 static int configured;
 static LanMac identity;
 static int network_mode, requested;
+// The launcher can ask whether a host is running before either player has
+// reached the radio. A probe never joins a room or allocates a player slot.
+static struct {
+    uint64_t token, sent[3];
+    unsigned tries;
+    int answered;
+    LanReach reply;
+} check;
 static struct {
     int state, reason, hidden, my_slot, protocol;
     uint64_t event, next_ping;
@@ -121,6 +129,41 @@ static int fresh(Peer *p, uint32_t serial) {
 
 static LanEndpoint server(void) {
     return (LanEndpoint){htonl(lan_options.ip), htons(lan_options.port)};
+}
+
+static int check_send(uint64_t now) {
+    unsigned attempt = check.tries++;
+    check.sent[attempt] = now;
+    LanHeader h = {.kind = CHECK_HOST, .cookie = check.token, .revision = attempt};
+    return lan_wire_send(server(), &h, NULL, 0);
+}
+
+int lan_check_begin(void) {
+    AcquireSRWLockExclusive(&lan_lock);
+    int ok = configured && !lan_options.host && !active() && !check.token;
+    if (ok) {
+        memset(&check, 0, sizeof check);
+        ok = lan_random(&check.token, sizeof check.token) && check.token && check_send(GetTickCount64());
+        if (!ok) check.token = 0;
+    }
+    ReleaseSRWLockExclusive(&lan_lock);
+    return ok;
+}
+
+// Called by the launcher timer. Zero means in progress, -1 means no answer.
+int lan_check_poll(LanReach *result) {
+    AcquireSRWLockExclusive(&lan_lock);
+    uint64_t now = GetTickCount64();
+    int r = 0;
+    if (!check.token || !configured) r = -1;
+    else if (check.answered) {
+        *result = check.reply;
+        r = 1;
+    } else if (now - check.sent[0] >= 2000) r = -1;
+    else if (check.tries < 3 && now - check.sent[check.tries - 1] >= 450) check_send(now);
+    if (r) check.token = 0;
+    ReleaseSRWLockExclusive(&lan_lock);
+    return r;
 }
 
 static LanHeader header(int kind, const Peer *p) {
@@ -320,12 +363,12 @@ static uint32_t scan(LanInfo *out, int32_t *count, int max, const LanFilter *fil
     room.got_offer = 0;
     room.private_scan = hidden;
     LanHeader h = {.kind = FIND, .cookie = token, .src = (uint8_t)hidden};
-    uint64_t end = GetTickCount64() + 300, retry = 0;
+    uint64_t end = GetTickCount64() + (lan_options.uu ? 900 : 300), retry = 0;
     for (uint64_t now; room.scanning == token && !room.got_offer && (now = GetTickCount64()) < end;) {
         // Unrelated eventfd and socket notifications must not trigger extra scans.
         if (now >= retry) {
             lan_wire_send(server(), &h, NULL, 0);
-            retry = now + 100;
+            retry = now + (lan_options.uu ? 180 : 100);
         }
         SleepConditionVariableSRW(&lan_wake, &lan_lock, (DWORD)((end < retry ? end : retry) - now), 0);
     }
@@ -365,11 +408,11 @@ static uint32_t join_room(const LanInfo *info, const LanConfig *cfg, const LanSe
     room.join_result = NO_NETWORK;
     room.peers[0] = (Peer){.ep = server(), .cookie = r.cookie};
     LanHeader h = {.kind = JOIN, .cookie = r.cookie, .session = r.id.session};
-    uint64_t end = GetTickCount64() + 2200, retry = 0;
+    uint64_t end = GetTickCount64() + (lan_options.uu ? 3600 : 2200), retry = 0;
     for (uint64_t now; room.joining == r.cookie && (now = GetTickCount64()) < end;) {
         if (now >= retry) {
             lan_wire_send(server(), &h, &r, sizeof r);
-            retry = now + 150;
+            retry = now + (lan_options.uu ? 300 : 150);
         }
         SleepConditionVariableSRW(&lan_wake, &lan_lock, (DWORD)((end < retry ? end : retry) - now), 0);
     }
@@ -443,6 +486,24 @@ static void guest_update(LanEndpoint from, uint64_t sender, uint32_t serial, con
 }
 
 void lan_receive(LanEndpoint from, uint64_t sender, uint32_t serial, const LanHeader *h, const void *data, size_t len) {
+    if (!configured) return;
+    if (h->kind == CHECK_HOST || h->kind == HOST_ALIVE) {
+        if (len || !h->cookie || h->revision >= 3) return;
+        if (lan_options.host && h->kind == CHECK_HOST && !h->target) {
+            LanHeader reply = {.kind = HOST_ALIVE, .cookie = h->cookie, .revision = h->revision, .target = sender};
+            if (room.state == LAN_CREATED) {
+                reply.src = room.info.count;
+                reply.dst = room.info.limit;
+            }
+            lan_wire_send(from, &reply, NULL, 0);
+        } else if (!lan_options.host && h->kind == HOST_ALIVE && h->target == lan_wire_id() &&
+                   check.token == h->cookie && h->revision < check.tries && !check.answered &&
+                   h->src <= h->dst && h->dst <= LAN_MAX_PLAYERS) {
+            check.answered = 1;
+            check.reply = (LanReach){(uint32_t)(GetTickCount64() - check.sent[h->revision]), h->src, h->dst};
+        }
+        return;
+    }
     if (room.state == LAN_NONE) return;
     if (room.state == LAN_CREATED) {
         if (h->kind == FIND && !len && h->src == room.hidden && h->cookie) {
@@ -623,6 +684,7 @@ void lan_shutdown(void) {
     int close = configured;
     if (close) {
         configured = 0;
+        memset(&check, 0, sizeof check);
         room.event = 0;
         leave(lan_options.host ? 3 : 1);
         SecureZeroMemory(&room, sizeof room);

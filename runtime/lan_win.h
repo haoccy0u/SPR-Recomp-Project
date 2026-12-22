@@ -15,7 +15,7 @@ enum { LAN_NONE, LAN_READY, LAN_AP, LAN_CREATED, LAN_STATION, LAN_CONNECTED, LAN
 enum { LAN_ACCEPT, LAN_REFUSE, LAN_DENY_LIST, LAN_ALLOW_LIST };
 
 typedef struct {
-    int host, trace;
+    int host, trace, uu;
     uint32_t ip;  // host byte order
     uint16_t port;
     uint8_t key[16];
@@ -95,8 +95,7 @@ enum LanOp {
 int lan_parse(LanOptions *o, const char *role, const char *ip, const char *port, const char *key);
 int lan_invitation(LanOptions *o, const char *text);
 void lan_format_invitation(const LanOptions *o, char text[80]);
-int lan_dialog(LanOptions *o, int chinese);
-void lan_dialog_error(int chinese);
+int lan_dialog(LanOptions *o, int chinese, int (*start)(LanOptions *));
 int lan_prompt(void);
 int lan_configure(const LanOptions *o);
 void lan_shutdown(void);
