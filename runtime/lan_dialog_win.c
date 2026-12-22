@@ -241,16 +241,18 @@ static void host_state(Dialog *ui) {
         summary(ui, READY, ui->cloud ? TXT("UU adapter ready", "UU 云联机网卡已就绪") : TXT("LAN adapter ready", "局域网网卡已就绪"),
                 ui->list[at].label);
     }
-    if (bad_id) note(ui, TXT("Enter a UU room ID such as UU12345, or leave it blank.",
-                             "房间号格式有误。可填 UU12345，也可以留空。"), 1);
+    if (bad_id) note(ui, TXT("Enter two letters and 5–12 digits, or leave it blank.",
+                             "请填两位英文字母和 5–12 位数字，例如 AI12345。也可以留空。"), 1);
     else if (!ui->host.ip) note(ui, TXT("This window checks for your connection automatically.",
                                         "连接后会自动识别，无需重新打开窗口。"), 0);
     else if (ui->copied) note(ui, TXT("Send the invite privately, then start so friends can test the link.",
                                       "邀请已复制。私发给好友后启动游戏，好友就能检测连接。"), 0);
-    else if (ui->cloud && ui->room[0])
-        note(ui, TXT("The game invite and UU room ID will be copied together.",
-                     "会把 UU 房间号和游戏邀请复制成一条消息，好友可整条粘贴。"), 0);
-    else if (ui->cloud) note(ui, TXT("Paste the room ID or share message from UU. Leave blank to invite separately.",
+    else if (ui->cloud && ui->room[0]) {
+        wchar_t hint[128];
+        swprintf(hint, 128, TXT("The invite will include room %ls. Check the prefix.",
+                                "邀请将附上房间号 %ls。请核对开头的两个字母。"), ui->room);
+        note(ui, hint, 0);
+    } else if (ui->cloud) note(ui, TXT("Paste the room ID or share message from UU. Leave blank to invite separately.",
                                       "可粘贴 UU 房间号或分享消息。留空时，请在 UU 里另发房间邀请。"), 0);
     else note(ui, TXT("Share the invite with friends on the same Wi-Fi or Ethernet network.",
                       "把游戏邀请私发给同一局域网内的好友。请勿公开分享。"), 0);
@@ -459,7 +461,7 @@ static LRESULT CALLBACK edit_proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, MUTED);
         HGDIOBJ old = SelectObject(dc, ui->body);
-        const wchar_t *tip = w == ui->room_edit ? TXT("e.g. UU12345", "例如 UU12345") :
+        const wchar_t *tip = w == ui->room_edit ? TXT("e.g. AI12345", "例如 AI12345") :
                              TXT("Paste an invite or full message", "粘贴游戏邀请或整条分享消息");
         if (w == ui->edit && GetWindowTextLengthW(w)) {
             tip = !ui->guest_options.port ? TXT("Check the invite and paste again", "请检查邀请并重新粘贴") :

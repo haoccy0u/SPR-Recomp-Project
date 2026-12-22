@@ -5,30 +5,38 @@
 #include <wchar.h>
 
 static int digit(wchar_t c) { return c >= L'0' && c <= L'9'; }
+static int letter(wchar_t c) { return (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z'); }
+static wchar_t upper(wchar_t c) { return c >= L'a' && c <= L'z' ? c - L'a' + L'A' : c; }
 static int word(wchar_t c) {
-    return digit(c) || (c >= L'A' && c <= L'Z') || (c >= L'a' && c <= L'z') || c == L'_';
+    return digit(c) || letter(c) || c == L'_';
 }
 
 int lan_room_id(const wchar_t *input, wchar_t id[LAN_ROOM_ID_MAX]) {
     id[0] = 0;
     if (!input) return 0;
     input += wcsspn(input, L" \t\r\n");
-    const wchar_t *first = NULL;
-    size_t length = 0;
+    // UU assigns different two-letter prefixes. Only a bare number uses
+    // the original UU shorthand. Preserve leading zeroes and compare full IDs.
+    wchar_t first[LAN_ROOM_ID_MAX] = {0};
     for (const wchar_t *p = input; *p; ++p) {
-        int named = !_wcsnicmp(p, L"UU", 2) && (p == input || !word(p[-1]));
+        int named = letter(p[0]) && letter(p[1]) && (p == input || !word(p[-1]));
         if (!named && (p != input || !digit(*p))) continue;
         const wchar_t *num = p + (named ? 2 : 0);
         size_t n = wcsspn(num, L"0123456789");
         if (n < 5 || n > LAN_ROOM_ID_MAX - 3 || word(num[n])) continue;
         if (!named && num[n + wcsspn(num + n, L" \t\r\n")]) continue;
-        if (first && (length != n || wcsncmp(first, num, n))) return 0;
-        first = num;
-        length = n;
+        wchar_t candidate[LAN_ROOM_ID_MAX] = {L'U', L'U'};
+        if (named) {
+            candidate[0] = upper(p[0]);
+            candidate[1] = upper(p[1]);
+        }
+        wmemcpy(candidate + 2, num, n);
+        if (first[0] && wcscmp(first, candidate)) return 0;
+        wcscpy(first, candidate);
         p = num + n - 1;
     }
-    if (!first) return 0;
-    swprintf(id, LAN_ROOM_ID_MAX, L"UU%.*ls", (int)length, first);
+    if (!first[0]) return 0;
+    wcscpy(id, first);
     return 1;
 }
 

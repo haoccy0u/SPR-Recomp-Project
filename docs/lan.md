@@ -9,7 +9,7 @@ Use the same preview and game version on each PC. Tests used Raiders 1.1.0. Keep
 ### Playing remotely with UU
 
 1. In the Windows UU client, open Cloud LAN (云联机) and create or enter a general-purpose room (通用联机). See [UU's instructions](https://www.uubooster.com/news/lan-multiplayer-guide-net.html). Keep UU connected while playing. The game does not sign in to UU or create a UU room for you.
-2. Choose **Host a room** and **UU cloud LAN** in the game launcher. Wait for the UU adapter to appear. Paste a UU room ID or UU share message into the optional field to include the room ID in the game invitation. If you leave it blank, share the UU room separately.
+2. Choose **Host a room** and **UU cloud LAN** in the game launcher. Wait for the UU adapter to appear. Paste a UU share message or the full room ID, including both letters and any leading zeroes (for example, `AI01234`). A number on its own still adds the `UU` prefix. Check the displayed ID before copying. If you leave the field blank, share the UU room separately.
 3. Select **Copy & start game**. Send the clipboard text privately to your friends. The `SPRU1-` code includes the virtual address, UDP port and a fresh key. Keep the code out of public chat, screenshots and logs.
 4. Guests choose **Join a friend** and **Paste invite**. Paste the whole message. **Copy room ID** helps guests join the same room in UU when the host included it. A UU room ID alone cannot identify the game session.
 5. When the UU network is ready and the host has started the game, guests can select **Test host**. This reports a round trip to the game and the room count if the host has opened a game room. It takes no player slot. Select **Start game**, then use the ship radio below.
