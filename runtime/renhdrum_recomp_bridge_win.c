@@ -1010,6 +1010,10 @@ static void rh_ds_sync_hd_haptics_slot(int slot_idx) {
     if (slot_idx < 0 || slot_idx >= RH_MAX_PADS) return;
     RhDsSlot *slot = &rh_ds_slots[slot_idx];
     RhUserOpts u = rh_read_opts();
+    /* The bridge can drive both triggers even when SPR's R2 effect is off.
+       Let a launcher opt out without disabling the HD audio path or changing the shared INI. */
+    const char *triggers = getenv("SPR_RENHDRUM_TRIGGERS");
+    int allow_triggers = !triggers || strcmp(triggers, "0") != 0;
 
     AcquireSRWLockExclusive(&slot->tri_lock);
     void *joy = NULL;
@@ -1031,7 +1035,7 @@ static void rh_ds_sync_hd_haptics_slot(int slot_idx) {
     int bt36 = want && slot->is_bt && rh.ds_build_bt36_report != NULL;
     slot->bt_report36 = bt36;
 
-    if (want && slot->pad) {
+    if (want && slot->pad && allow_triggers) {
         for (int s = 0; s < 2; s++) {
             if (!slot->tri[s]) {
                 slot->tri[s] = rh.tri_create();

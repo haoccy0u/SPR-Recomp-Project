@@ -27,6 +27,19 @@ Choose **Host a room** and **Local network**. If necessary, select the Ethernet 
 
 See [Nintendo's guide to local play](https://en-americas-support.nintendo.com/app/answers/detail/a_id/71702/p/1095/c/120) for the in-game steps.
 
+### DualSense rumble without trigger effects
+
+To keep normal grip vibration and disable both sources of trigger feedback for one launch, put these lines before `start` in your local `SPR-LAN.cmd`. Leave `TOTK_RUMBLE` and `TOTK_RUMBLE_STRENGTH` unset to use the game's settings. The launcher does not need to change shared settings or saves.
+
+```bat
+setlocal
+set "TOTK_RUMBLE_TRIGGERS=0"
+set "TOTK_ADAPTIVE_TRIGGERS=off"
+set "SPR_RENHDRUM_TRIGGERS=0"
+```
+
+With the last variable unset, RenHDrum retains its usual trigger behavior. These settings do not affect the other players.
+
 ## Troubleshooting
 
 - **No UU adapter.** Check that Cloud LAN is connected in UU. The launcher checks every two seconds. A game acceleration TAP interface alone cannot host a cloud LAN room. If the networks differ, join the same UU room and use the host's latest invitation.
