@@ -6,17 +6,15 @@ Two to four Windows PCs can use the ship radio on a trusted local network or in 
 
 Use the same preview and game version on each PC. Tests used Raiders 1.1.0. Keep a backup of your own profile. Close other copies using that profile. Launch `SPR-LAN.cmd` in the installed game folder or run `spr-recomp.exe --lan` from a direct build. The normal launch stays offline.
 
-### Playing remotely with UU
+### Open the in-game LAN page
 
-1. In the Windows UU client, open Cloud LAN (云联机) and create or enter a general-purpose room (通用联机). See [UU's instructions](https://www.uubooster.com/news/lan-multiplayer-guide-net.html). Keep UU connected while playing. The game does not sign in to UU or create a UU room for you.
-2. Choose **Host a room** and **UU cloud LAN** in the game launcher. Wait for the UU adapter to appear. Paste a UU share message or the full room ID, including both letters and any leading zeroes (for example, `AI01234`). A number on its own still adds the `UU` prefix. Check the displayed ID before copying. If you leave the field blank, share the UU room separately.
-3. Select **Copy & start game**. Send the clipboard text privately to your friends. The `SPRU1-` code includes the virtual address, UDP port and a fresh key. Keep the code out of public chat, screenshots and logs.
-4. Guests choose **Join a friend** and **Paste invite**. Paste the whole message. **Copy room ID** helps guests join the same room in UU when the host included it. A UU room ID alone cannot identify the game session.
-5. When the UU network is ready and the host has started the game, guests can select **Test host**. This reports a round trip to the game and the room count if the host has opened a game room. It takes no player slot. Select **Start game**, then use the ship radio below.
+Press **F1** or **Esc**, then select **LAN**. On a controller press Minus and Plus together. From the first tab, press the left shoulder button or Q once to reach LAN. Starting the game and walking up to the radio open no separate setup window. You can exchange invitations before visiting the radio or while its Local Play screen is open.
 
-### Playing on the same router
+1. **Network** defaults to **Auto**. For remote play, everyone first joins the same general-purpose Cloud LAN room in the [Windows UU client](https://www.uubooster.com/news/lan-multiplayer-guide-net.html). Stay connected to UU while playing. The room ID stays in UU. Auto prefers a connected UU adapter. To require UU, select **UU cloud LAN**. On the same router, choose **Local network** or cycle to the matching LAN address if several are available.
+2. **Copy invite** makes you the host. Send the clipboard text privately to your friends. It includes the host address, UDP port and a fresh session key. Keep invitations out of public chat, screenshots and logs. Copying again shares the same invitation until you disconnect or quit.
+3. **Paste invite** makes you a guest. Copy the host's game invitation from chat, then select this row. The game checks the host and shows the result here. A legacy message containing one game invitation also works. A test takes no player slot. **Check host** repeats it. The briefly displayed time is the last round trip.
 
-Choose **Host a room** and **Local network**. If necessary, select the Ethernet or Wi-Fi adapter connected to the router. Select **Copy & start game** and send the `SPR1-` invitation privately. Guests choose **Join a friend**, paste the invitation, check the host and start. No UU client is required.
+The page stays open after each action. Return to the game to recruit or join. During play the page shows your role and the party size. To switch networks or roles, first leave the in-game party, then choose **Disconnect**. This releases the invitation without closing the game or leaving UU.
 
 ### At the ship radio
 
@@ -42,7 +40,7 @@ With the last variable unset, RenHDrum retains its usual trigger behavior. These
 
 ## Troubleshooting
 
-- **No UU adapter.** Check that Cloud LAN is connected in UU. The launcher checks every two seconds. A game acceleration TAP interface alone cannot host a cloud LAN room. If the networks differ, join the same UU room and use the host's latest invitation.
+- **No UU adapter.** Check that Cloud LAN is connected in UU, then try the invitation again. Each attempt checks the available adapters. A game acceleration TAP interface alone cannot host a cloud LAN room.
 - **No host reply.** Confirm that the host is running the LAN launch and both players have matching versions. Compare `spr-recomp.exe --version` on each PC. If the host restarts or changes networks, send a fresh invitation. An older preview may lack the host test.
 - **Host reached, no room.** Wait for the host to start recruiting at the radio. A successful test measures reachability at that moment. It cannot guarantee a stable session or an open slot.
 - **Local network.** Both PCs need a shared private subnet. Guest Wi-Fi isolation or routed subnets can prevent access.
@@ -51,13 +49,15 @@ With the last variable unset, RenHDrum retains its usual trigger behavior. These
 
 ## What runs locally
 
-The Windows launcher selects a host or a guest before boot. The default launch leaves the offline services alone. For Raiders in LAN mode, `runtime/ov_lan_win.c` installs the local communication, network interface and socket imports used by the game. The game retains its matchmaking UI, simulation, synchronization and save logic.
+The default launch keeps the original menu and offline services. With `--lan`, `runtime/ov_lan_win.c` installs the local communication, network interface and socket imports used by Raiders. Scans return an empty list until a player sets up an invitation. The game retains its matchmaking UI, simulation, synchronization and save logic.
+
+`runtime/ui/lan_page_win.cpp` draws three rows and reads a small status snapshot. `runtime/lan_menu_win.c` runs clipboard access, network selection and connectivity checks off the render thread. Only an explicit Copy or Paste touches the clipboard. A pending action blocks duplicate requests. The room service rejects disconnects while a scan, join or party is active.
 
 `runtime/lan_room_win.c` keeps the advertised room, virtual addresses and membership. The host relays game datagrams between members. There is one Windows UDP endpoint per process, shared across radio sessions. Heartbeats run every 600 ms and a peer expires after eight seconds of silence. `runtime/lan_socket_win.c` implements the virtual UDP descriptors and wait operations. It does not expose a general-purpose network connection to game code.
 
 `runtime/lan_wire_win.c` uses Windows CNG AES-GCM with a shared random invitation key. The transport accepts private IPv4 addresses or loopback and sets IP TTL to one. A shared invitation grants room access to people who have it. It does not establish individual identities. Only play with trusted peers. Keep invitations out of screenshots, public chat and issue reports.
 
-In UU mode, `runtime/lan_adapter_win.c` looks for an active UU Lanplay or UU P2P LAN Play Wintun interface with an on-link private IPv4 address. Both ends bind to that address and select that interface for unicast. A missing or mismatched network prevents startup. Guest discovery and joins use longer retry windows in UU mode.
+In UU mode, `runtime/lan_adapter_win.c` looks for an active UU Lanplay or UU P2P LAN Play Wintun interface with an on-link private IPv4 address. Both ends bind to that address and select that interface for unicast. A missing or mismatched network prevents the connection. Guest discovery and joins use longer retry windows in UU mode.
 
 For isolated tests, the default launch can opt in with process-local environment variables. Set `SPR_LAN_ROLE` to `host` or `guest`, `SPR_LAN_IP` to the host address, and `SPR_LAN_KEY` to the same fresh random 16 bytes encoded as 32 hexadecimal characters. `SPR_LAN_UU=1` selects the UU interface on both peers. `SPR_LAN_PORT` overrides the host port. `SPR_LAN_TRACE=1` enables diagnostic logging. Do not set these globally.
 
@@ -72,7 +72,9 @@ python tests/build_game_sources_test.py
 python tests/vk_ub_batch_test.py --cc path/to/clang.exe
 ```
 
-The synthetic suite exercises invitation parsing, adapter selection, reachability, four member slots, rejected joins, directed and broadcast packets, socket waits, teardown, rejoining and host loss. It needs no game data. To run the same checks using only this PC's own connected UU address, add `--uu-local` to the first command. The test fails if the adapter is unavailable.
+The synthetic suite exercises invitation parsing, adapter selection, reachability, four member slots, rejected joins, directed and broadcast packets, socket waits, teardown, rejoining and host loss. It needs no game data. The loopback run also checks menu startup, clipboard errors, repeated actions, role changes and protection against disconnecting a live party. It uses a private clipboard fixture. Add `--uu-local` to the first command to run the transport checks on this PC's own connected UU address. The test fails if the adapter is unavailable.
+
+Two isolated Windows game instances also opened the radio before configuring the menu, copied and pasted a game invitation, reached a two-player party, left and swapped roles without restarting. A test clipboard kept the real desktop clipboard untouched.
 
 Two game processes with separate test profiles on one Windows PC joined through the ship radio, fought together on B1 of Chowda Buried Ruins, reached the same result and returned to the ship. The tests included loopback, the PC's LAN address, a password-protected room, another map and a guest leaving mid-raid.
 

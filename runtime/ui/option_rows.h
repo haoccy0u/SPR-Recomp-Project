@@ -51,6 +51,10 @@ bool opt_choice_list(const char *key, UiTextId label, const char *const *values,
 // A row that runs an action: true on A or a click. id: unique on the page and not a setting ("##copy_info"); value:
 // shown on the right ("" none).
 bool opt_button(const char *id, UiTextId label, UiTextId desc, const char *value = "");
+// Session-only row with localized runtime text. No cfg change or settings save.
+// Returns -1/+1 for a left/right step, 2 for A or a click, 0 otherwise.
+int opt_action(const char *id, const char *label, const char *desc, const char *value, bool arrows = false,
+               bool disabled = false);
 // lo..hi in steps of step (left and right held for a second go ten times as fast); fmt formats the value ("%.0f %%").
 bool opt_slider(const char *key, UiTextId label, float lo, float hi, UiTextId desc, float step = 1,
                 const char *fmt = "%g");

@@ -621,13 +621,13 @@ int main(int argc, char **argv) {
         }
     }
     if (cfg.shot && !cfg.seconds) return usage(argv[0]);
-    if (cfg.seconds && mode) return usage(argv[0]);
 #ifdef _WIN32
     if (mode && !strcmp(mode, "--lan") && !strcmp(rt_game_target, "raiders")) {
-        if (!lan_prompt()) return 0;
+        lan_use_menu();
         mode = NULL;
     }
 #endif
+    if (cfg.seconds && mode) return usage(argv[0]);
     // --boot is a game run too: RecompLauncher (recomplauncher.json) and the bug-report steps of the release notes start
     // the game with it, and the players of #49 found no logs\dkb.log to attach.
     log_open(!mode || !strcmp(mode, "--boot"));

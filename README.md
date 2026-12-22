@@ -4,9 +4,10 @@
 
 Play with two to four people on a local network or in a shared UU cloud LAN room.
 Run `SPR-LAN.cmd` in the installed game folder or use `spr-recomp.exe --lan`.
-The host picks a network and shares one private invitation. For UU, join the same
-room in the UU client and leave it connected. Guests can paste the entire message
-and test the host before launching. Everyone chooses **Local Play** at the ship radio.
+Press **F1** or **Esc** in the game and open **LAN**. For UU, first join the same
+room in the UU client and leave it connected. The host selects **Copy invite** and
+sends it privately. Guests select **Paste invite** to check the connection.
+Everyone chooses **Local Play** at the ship radio to form the party.
 The usual launch stays offline. This branch keeps the Vulkan batching changes below.
 
 See [the Windows LAN guide](docs/lan.md) for setup, validation and current limitations.

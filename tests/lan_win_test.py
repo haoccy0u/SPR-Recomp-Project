@@ -132,6 +132,20 @@ def run(exe):
         print("PASS abrupt host loss and heartbeat timeout")
 
 
+def run_menu(exe, menu):
+    with ExitStack() as stack:
+        key = secrets.token_hex(16)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        Player(stack, exe, port, key, "host", host=True)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            other = probe.getsockname()[1]
+        subprocess.run([menu, str(other), str(port)], env=dict(os.environ, LAN_TEST_INVITE=key),
+                       check=True, timeout=25)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--uu-local", action="store_true", help="test locally on the active UU cloud LAN address")
@@ -146,9 +160,18 @@ def main():
         os.environ["LAN_FIXTURE_UU"] = "1"
     else:
         os.environ.pop("LAN_FIXTURE_UU", None)
-    sources = ["tests/lan_win.c"] + [f"runtime/lan_{n}_win.c" for n in ("wire", "room", "socket", "adapter", "invite")]
-    subprocess.run([args.cc, "-std=gnu11", "-D_WIN32_WINNT=0x0A00", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "-Iruntime", *sources, "-lws2_32", "-liphlpapi", "-lbcrypt", "-o", exe], cwd=ROOT, check=True)
+    sources = [f"runtime/lan_{n}_win.c" for n in ("wire", "room", "socket", "adapter", "invite")]
+
+    def compile_test(src, target):
+        subprocess.run([args.cc, "-std=gnu11", "-D_WIN32_WINNT=0x0A00", "-O2", "-Wall", "-Wextra", "-Werror",
+                        "-Iruntime", src, *sources, "-lws2_32", "-liphlpapi", "-lbcrypt", "-o", target],
+                       cwd=ROOT, check=True)
+
+    compile_test("tests/lan_win.c", exe)
+    if not args.uu_local:
+        menu = out / "menu.exe"
+        compile_test("tests/lan_menu_win.c", menu)
+        run_menu(exe, menu)
     run(exe)
 
 

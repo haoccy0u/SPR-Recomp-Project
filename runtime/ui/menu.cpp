@@ -32,6 +32,10 @@ static int g_font_bad;
 #pragma clang diagnostic pop
 #include "ui/binds_page.h"
 #include "ui/option_rows.h"
+#ifdef _WIN32
+#include "lan_menu.h"
+#include "ui/lan_page.h"
+#endif
 
 extern "C" {
 #include "cfg.h"
@@ -200,9 +204,15 @@ static uint64_t g_cost_ns, g_cost_frames;   // CPU time of layout and recording 
 // Sizes are tuned for 1080 lines and follow the window's height. Under 720 lines at 100% display scale they stay at the
 // 720 size; that floor grows with the window's DPI, so a small window on a 150% or 200% display (sizes are physical
 // pixels) still gets text as large as the display scale asks for.
-static float menu_scale(uint32_t h) {
+static float menu_scale(const MenuTarget *target) {
+    uint32_t h = target->height;
     float least = 720.0f * (float)gfx_window_dpi() / 96.0f;
-    return ((float)h >= least ? (float)h : least) / 1080.0f;
+    float scale = ((float)h >= least ? (float)h : least) / 1080.0f;
+#ifdef _WIN32
+    // Keep the seventh tab and the version legible in narrow, high-DPI windows.
+    if (lan_menu_enabled()) scale = fminf(scale, fmaxf(0.54f, target->width / 1280.0f));
+#endif
+    return scale;
 }
 
 // TOTK_MENU_THEME: "classic" the SavageWindRecomp colours (dark green panels, gold accents), anything else the Donkey Kong
@@ -418,6 +428,9 @@ static int fonts_up(float scale) {
         merged++;
         ImFontGlyphRangesBuilder b;
         b.AddText(ui_text_in("en", kCjk[i].name));
+#ifdef _WIN32
+        if (!strcmp(kCjk[i].lang, "zh-Hans") && lan_menu_chinese()) lan_page_font(b);
+#endif
         if (!strcmp(kCjk[i].lang, "ko"))
             for (int id = UI_MENU_FIRST; id <= UI_MENU_LAST_ID; id++)
                 if (ui_text_defined("ko", (UiTextId)id)) b.AddText(ui_text_in("ko", (UiTextId)id));
@@ -450,6 +463,13 @@ extern "C" void menu_vk_release(void) {
 // optional) at that presented frame; changes live settings with no input, menu open or not. totk.ini is written only by
 // the pseudo-key SAVE=1 (cfg_save, as a row change does; a failed write shows the menu's save note).
 enum { TAB_SCREEN, TAB_GAME, TAB_SOUND, TAB_CONTROLS, TAB_MENU, TAB_ADVANCED, TAB_COUNT };
+static int tab_count() {
+#ifdef _WIN32
+    return TAB_COUNT + lan_menu_enabled();
+#else
+    return TAB_COUNT;
+#endif
+}
 enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
 static struct {
@@ -1191,15 +1211,20 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
              : ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false) || ImGui::IsKeyPressed(ImGuiKey_E, false) ? 1
              : ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false) || ImGui::IsKeyPressed(ImGuiKey_Q, false) ? -1
                                                                                                          : 0;
-    if (step) g_tab_request = (g_tab + step + TAB_COUNT) % TAB_COUNT;
+    int count = tab_count();
+    if (step) g_tab_request = (g_tab + step + count) % count;
     if (g_tab_request >= 0) g_focus_page = g_tab_request;   // the new page's first row takes the cursor
 
     const ImGuiStyle &st = ImGui::GetStyle();
     float bottom = ImGui::GetFrameHeight() + st.ItemSpacing.y * 2;
     if (ImGui::BeginTabBar("##tabs", ImGuiTabBarFlags_NoTabListScrollingButtons)) {
-        for (int k = 0; k < TAB_COUNT; k++) {
+        for (int k = 0; k < count; k++) {
             char label[128];
-            snprintf(label, sizeof label, "  %s  ###tab%d", menu_text(kTabNames[k]), k);   // the id stays per language
+            const char *name = k < TAB_COUNT ? menu_text(kTabNames[k]) : "";
+#ifdef _WIN32
+            if (k == TAB_COUNT) name = lan_page_title();
+#endif
+            snprintf(label, sizeof label, "  %s  ###tab%d", name, k);   // the id stays per language
             if (!ImGui::BeginTabItem(label, nullptr, g_tab_request == k ? ImGuiTabItemFlags_SetSelected : 0)) continue;
             g_tab = k;
             if (g_theme == 1 || g_theme == 2) {   // the theme's accent under the selected tab
@@ -1209,7 +1234,8 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
                                                           ImVec2(b.x - 6 * scale, b.y - 1 * scale), underline,
                                                           2 * scale);
             }
-            if (g_focus_page == k) {
+            const bool focus_page = g_focus_page == k;
+            if (focus_page) {
                 opt_focus_first();
                 g_focus_page = -1;
             }
@@ -1225,6 +1251,9 @@ static void layout_menu(uint32_t w, uint32_t h, float scale) {
             case TAB_CONTROLS: tab_controls(scale); break;
             case TAB_MENU: tab_menu(scale); break;
             case TAB_ADVANCED: tab_advanced(scale); break;
+#ifdef _WIN32
+            case TAB_COUNT: lan_page(scale, focus_page); break;
+#endif
             }
             ImGui::EndTabItem();
         }
@@ -1532,7 +1561,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     uint64_t t0 = plat_now_ns();
     if (!g_ctx_ok) make_context();
-    float scale = menu_scale(t->height);
+    float scale = menu_scale(t);
     if (!vk_up(t) || (g_font_scale != scale && !fonts_up(scale))) {
         rt_log("menu: Dear ImGui Vulkan back end set-up failed; the menu stays closed");
         g_failed.store(1);
@@ -1589,7 +1618,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         const char *dir = cfg_get("TOTK_MENU_TEST_DIR");
         snprintf(path, sizeof path, "%s/menu-test-%llu-%d.png", dir ? dir : ".", (unsigned long long)frame, g_test.page);
         *shot = path;
-        if (++g_test.page == TAB_COUNT) {
+        if (++g_test.page == tab_count()) {
             g_test.page = -1;
             set_open(0);   // the next frame lays out nothing
         } else {
@@ -1682,7 +1711,7 @@ static void layout_boot(uint32_t w, uint32_t h, float scale, const MenuBootInfo 
 extern "C" int menu_boot_frame(const MenuTarget *t, const MenuBootInfo *b) {
     if (g_failed_flag()) return 0;
     if (!g_ctx_ok) make_context();
-    float scale = menu_scale(t->height);
+    float scale = menu_scale(t);
     if (!vk_up(t) || (g_font_scale != scale && !fonts_up(scale))) {
         rt_log("menu: Dear ImGui Vulkan back end set-up failed; the boot screen is skipped");
         g_failed.store(1);

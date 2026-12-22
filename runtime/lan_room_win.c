@@ -36,10 +36,11 @@ typedef struct {
 SRWLOCK lan_lock = SRWLOCK_INIT;
 CONDITION_VARIABLE lan_wake = CONDITION_VARIABLE_INIT;
 LanOptions lan_options;
-static int configured;
+static int configured, allow_setup;
+static LanOptions offline;
 static LanMac identity;
 static int network_mode, requested;
-// The launcher can ask whether a host is running before either player has
+// The menu can ask whether a host is running before either player has
 // reached the radio. A probe never joins a room or allocates a player slot.
 static struct {
     uint64_t token, sent[3];
@@ -73,7 +74,7 @@ void lan_log(const char *fmt, ...) {
     lan_options.log(text);
 }
 
-// One UDP endpoint for the explicit LAN launch. Raiders finalizes LDN
+// One UDP endpoint per invitation. Raiders finalizes LDN
 // between scanning and creating a room, often within the same frame.
 // Rebinding there can fail with WSAEADDRINUSE even when this is the only game.
 int lan_configure(const LanOptions *o) {
@@ -86,6 +87,7 @@ int lan_configure(const LanOptions *o) {
     configured = lan_random(&identity, sizeof identity) && lan_wire_open(o);
     identity.b[0] = 2;
     SecureZeroMemory(lan_options.key, sizeof lan_options.key);
+    if (!configured) lan_options = offline;
     ReleaseSRWLockExclusive(&lan_lock);
     return configured;
 }
@@ -104,6 +106,46 @@ static void change(int state) {
 }
 
 static int active(void) { return room.state == LAN_CREATED || room.state == LAN_CONNECTED; }
+
+// The radio can already be open when the player visits the menu. It sees
+// an empty scan until an invitation is configured. No socket is needed for this.
+void lan_allow_setup(const LanOptions *callbacks) {
+    AcquireSRWLockExclusive(&lan_lock);
+    allow_setup = 1;
+    offline = (LanOptions){.signal = callbacks->signal, .log = callbacks->log, .trace = callbacks->trace};
+    if (!configured) lan_options = offline;
+    ReleaseSRWLockExclusive(&lan_lock);
+}
+
+int lan_members(int *players, int *limit) {
+    // Called on the present path. Never wait for a network operation or scan.
+    if (!TryAcquireSRWLockShared(&lan_lock)) return 0;
+    *players = active() ? room.info.count : 0;
+    *limit = active() ? room.info.limit : 0;
+    ReleaseSRWLockShared(&lan_lock);
+    return 1;
+}
+
+// Only the menu worker opens and closes interactive endpoints. Preserve
+// the radio's state, event and protocol across a change of invitation.
+int lan_release_idle(void) {
+    AcquireSRWLockExclusive(&lan_lock);
+    if (active() || room.scanning || room.joining) {
+        ReleaseSRWLockExclusive(&lan_lock);
+        return 0;
+    }
+    int close = configured;
+    configured = 0;
+    memset(&check, 0, sizeof check);
+    room.got_offer = 0;
+    SecureZeroMemory(&room.offer, sizeof room.offer);
+    SecureZeroMemory(&identity, sizeof identity);
+    lan_options = offline;
+    ReleaseSRWLockExclusive(&lan_lock);
+    if (close) lan_wire_close();
+    return 1;
+}
+
 uint32_t lan_local_ip(void) { return LAN_BASE + room.my_slot; }
 
 static int equal_id(LanId a, LanId b) { return !memcmp(&a, &b, sizeof a); }
@@ -150,7 +192,7 @@ int lan_check_begin(void) {
     return ok;
 }
 
-// Called by the launcher timer. Zero means in progress, -1 means no answer.
+// Polled off the render thread. Zero means in progress, -1 means no answer.
 int lan_check_poll(LanReach *result) {
     AcquireSRWLockExclusive(&lan_lock);
     uint64_t now = GetTickCount64();
@@ -236,7 +278,7 @@ static void node_init(unsigned slot, LanMac mac, const char *name, int16_t versi
 
 static uint32_t create(const LanConfig *cfg, const LanSecurity *sec, const LanParameter *param,
                        const LanUser *user, int count, const LanAddress *list) {
-    if (room.state != LAN_AP || !lan_options.host) return BAD_STATE;
+    if (!configured || room.state != LAN_AP || !lan_options.host) return BAD_STATE;
     if (!cfg || !sec || !user || sec->length > 64 || count < 0 || count > 8 || (count && !list)) return BAD_INPUT;
     if (!cfg->limit || cfg->limit > 8) return LAN_RESULT(30);
     LanInfo *info = &room.info;
@@ -355,7 +397,7 @@ static uint32_t scan(LanInfo *out, int32_t *count, int max, const LanFilter *fil
         return 0;
     }
     if (room.state != LAN_READY && room.state != LAN_STATION) return BAD_STATE;
-    if (lan_options.host) return 0;
+    if (!configured || lan_options.host) return 0;
     if (room.scanning || room.joining) return BAD_STATE;
     uint64_t token;
     if (!lan_random(&token, sizeof token) || !token) return NO_NETWORK;
@@ -386,7 +428,7 @@ static uint32_t scan(LanInfo *out, int32_t *count, int max, const LanFilter *fil
 
 static uint32_t join_room(const LanInfo *info, const LanConfig *cfg, const LanSecurity *sec,
                           const LanParameter *param, const LanUser *user, int version) {
-    if (lan_options.host || room.state != LAN_STATION || room.scanning || room.joining) return BAD_STATE;
+    if (!configured || lan_options.host || room.state != LAN_STATION || room.scanning || room.joining) return BAD_STATE;
     if (!sec || !user || sec->length > 64 || (!info && (!param || !cfg))) return BAD_INPUT;
     Request r;
     memset(&r, 0, sizeof r);
@@ -666,7 +708,7 @@ int64_t lan_call(enum LanOp op, const uint64_t args[8]) {
     AcquireSRWLockExclusive(&lan_lock);
     int64_t result = 0;
     if (op == L_INIT) {
-        if (!configured) result = LAN_RESULT(22);
+        if (!configured && !allow_setup) result = LAN_RESULT(22);
         else if (room.state == LAN_NONE) change(LAN_READY);
     } else if (op == L_FINALIZE) {
         if (room.state != LAN_NONE) {

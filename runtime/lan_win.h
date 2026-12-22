@@ -91,12 +91,15 @@ enum LanOp {
     LAN_OP_COUNT
 };
 
-// If configuration is absent, no override is installed and no socket is opened.
+// --lan registers the services at boot but defers the endpoint until a menu action.
 int lan_parse(LanOptions *o, const char *role, const char *ip, const char *port, const char *key);
 int lan_invitation(LanOptions *o, const char *text);
 void lan_format_invitation(const LanOptions *o, char text[80]);
-int lan_dialog(LanOptions *o, int chinese, int (*start)(LanOptions *));
-int lan_prompt(void);
+void lan_use_menu(void);
+void lan_menu_init(int chinese, const LanOptions *callbacks);
+void lan_allow_setup(const LanOptions *callbacks);
+int lan_release_idle(void);
+int lan_members(int *players, int *limit);
 int lan_configure(const LanOptions *o);
 void lan_shutdown(void);
 int64_t lan_call(enum LanOp op, const uint64_t args[8]);

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "host.h"
+#include "lan_menu.h"
 #include "lan_win.h"
 #include "ov.h"
 
@@ -117,36 +118,39 @@ static const RtHostEntry imports[] = {
     SOCK("12FreeAddrInfoEPNS0_8AddrInfoE", noop),
 };
 
-static LanOptions selected;
-
-static int start_lan(LanOptions *o) {
-    trace = o->trace = getenv("SPR_LAN_TRACE") && !strcmp(getenv("SPR_LAN_TRACE"), "1");
+static void callbacks(LanOptions *o) {
+    const char *debug = getenv("SPR_LAN_TRACE");
+    trace = o->trace = debug && !strcmp(debug, "1");
     o->log = report;
     o->signal = kern_signal_system_event;
-    int ok = lan_configure(o);
-    memset(o->key, 0, sizeof o->key);
-    return ok;
 }
 
-int lan_prompt(void) {
-    int chinese = !strncmp(ov_language(), "zh", 2);
-    return lan_dialog(&selected, chinese, start_lan);
+// Set up before the boot screen builds the first menu font atlas.
+void lan_use_menu(void) {
+    LanOptions o = {0};
+    callbacks(&o);
+    lan_menu_init(!strncmp(ov_language(), "zh", 2), &o);
 }
 
 void lan_install(void) {
-    const char *role = getenv("SPR_LAN_ROLE");
     if (strcmp(rt_game_target, "raiders")) return;
-    LanOptions o = selected;
-    if (o.port) role = o.host ? "host" : "guest";
-    else if (!role || !*role) return;
-    else if (!lan_parse(&o, role, getenv("SPR_LAN_IP"), getenv("SPR_LAN_PORT"), getenv("SPR_LAN_KEY"))) {
-        report("invalid invitation or LAN address, staying offline");
-        return;
+    if (lan_menu_enabled()) {
+        // An interactive launch never inherits a room from the environment.
+        report("in-game menu ready, offline until an invitation is copied or pasted");
+    } else {
+        const char *role = getenv("SPR_LAN_ROLE");
+        if (!role || !*role) return;
+        LanOptions o;
+        if (!lan_parse(&o, role, getenv("SPR_LAN_IP"), getenv("SPR_LAN_PORT"), getenv("SPR_LAN_KEY"))) {
+            report("invalid invitation or LAN address, staying offline");
+            return;
+        }
+        o.uu = getenv("SPR_LAN_UU") && !strcmp(getenv("SPR_LAN_UU"), "1");
+        callbacks(&o);
+        if (!lan_configure(&o)) rt_fatal("LAN: could not open the selected network endpoint before boot");
+        memset(o.key, 0, sizeof o.key);
+        rt_log("LAN: %s, UDP %u, %s", role, o.port, o.uu ? "UU cloud LAN" : "local wireless only");
     }
-    if (!selected.port) o.uu = getenv("SPR_LAN_UU") && !strcmp(getenv("SPR_LAN_UU"), "1");
-    if (!selected.port && !start_lan(&o))
-        rt_fatal("LAN: could not open the selected network endpoint before boot");
     for (size_t i = 0; i < sizeof imports / sizeof *imports; i++)
         hostfn_add_override(imports[i].name, imports[i].fn);
-    rt_log("LAN: %s, UDP %u, %s", role, o.port, o.uu ? "UU cloud LAN" : "local wireless only");
 }

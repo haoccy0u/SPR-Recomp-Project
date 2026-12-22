@@ -174,39 +174,26 @@ static void adapter_tests(void) {
 
 static void invite_tests(const LanOptions *host) {
     LanOptions guest;
-    wchar_t id[LAN_ROOM_ID_MAX], message[LAN_MESSAGE_MAX], two[LAN_MESSAGE_MAX];
-    CHECK(lan_room_id(L"  01357 ", id) && !wcscmp(id, L"UU01357"));
-    CHECK(lan_room_id(L"Join uu01357 in UU", id) && !wcscmp(id, L"UU01357"));
-    CHECK(lan_room_id(L"AI01234", id) && !wcscmp(id, L"AI01234"));
-    CHECK(lan_room_id(L"Room: aI01234 (AI01234)", id) && !wcscmp(id, L"AI01234"));
-    CHECK(lan_room_id(L"加入房间【zX000000000001】", id) && !wcscmp(id, L"ZX000000000001"));
-    CHECK(!lan_room_id(L"AI01357 and UU01357", id) && !id[0]);
-    CHECK(!lan_room_id(L"XAI01357", id) && !lan_room_id(L"AI01357x", id));
-    CHECK(!lan_room_id(L"AI0135", id) && !lan_room_id(L"AI1234567890123", id));
-    CHECK(!lan_room_id(L"A01357", id) && !lan_room_id(L"AI-01357", id));
-    CHECK(!lan_room_id(L"UU123", id) && !lan_room_id(L"UU12345 and UU54321", id));
-    CHECK(!lan_read_message(L"UU12345", &guest, id));
-    CHECK(!lan_read_message(L"AI01234", &guest, id));
-    for (int i = 0; i < 2; ++i) {
-        lan_share_message(host, L"AI01234", i, message);
-        CHECK(lan_read_message(message, &guest, id) && guest.uu == host->uu);
-        CHECK(!wcscmp(id, host->uu ? L"AI01234" : L""));
+    wchar_t message[LAN_MESSAGE_MAX];
+    char code[80];
+    lan_format_invitation(host, code);
+    CHECK(!lan_read_message(L"UU12345", &guest) && !lan_read_message(L"AI01234", &guest));
+    const wchar_t *formats[] = {L"%hs", L"Join UU01357 in UU.  %hs", L"先在 UU 云联机加入 AI01234，再粘贴邀请  %hs",
+                                L"Join with %hs.\r\n"};
+    for (size_t i = 0; i < sizeof formats / sizeof *formats; ++i) {
+        swprintf(message, LAN_MESSAGE_MAX, formats[i], code);
+        CHECK(lan_read_message(message, &guest) && guest.uu == host->uu);
         CHECK(guest.ip == host->ip && guest.port == host->port && !memcmp(guest.key, host->key, 16));
-        lan_share_message(host, L"UU01357", i, message);
-        CHECK(lan_read_message(message, &guest, id) && guest.uu == host->uu);
-        CHECK(!wcscmp(id, host->uu ? L"UU01357" : L""));
-        CHECK(guest.ip == host->ip && guest.port == host->port && !memcmp(guest.key, host->key, 16));
-        swprintf(two, LAN_MESSAGE_MAX, L"Join with %ls.\r\n", message);
-        CHECK(lan_read_message(two, &guest, id) && guest.ip == host->ip && guest.uu == host->uu);
-        swprintf(two, LAN_MESSAGE_MAX, L"%ls.invalid", message);
-        CHECK(!lan_read_message(two, &guest, id));
-        swprintf(two, LAN_MESSAGE_MAX, L"%ls\n%ls", message, message);
-        CHECK(!lan_read_message(two, &guest, id));
-        message[wcslen(message) - 1] = 0;
-        CHECK(!lan_read_message(message, &guest, id));
     }
-    lan_share_message(host, L"", 0, message);
-    CHECK(lan_read_message(message, &guest, id) && guest.uu == host->uu && !id[0]);
+    swprintf(message, LAN_MESSAGE_MAX, L"%hs.invalid", code);
+    CHECK(!lan_read_message(message, &guest));
+    swprintf(message, LAN_MESSAGE_MAX, L"%hs\n%hs", code, code);
+    CHECK(!lan_read_message(message, &guest));
+    swprintf(message, LAN_MESSAGE_MAX, L"%hs", code);
+    message[wcslen(message) - 1] = 0;
+    CHECK(!lan_read_message(message, &guest));
+    SecureZeroMemory(code, sizeof code);
+    SecureZeroMemory(message, sizeof message);
 }
 
 int main(int argc, char **argv) {
