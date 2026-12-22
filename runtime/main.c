@@ -12,6 +12,7 @@
 //     --probe-aoc       mount the add-on content next to the exe and read it back; DKB_AOC_SOURCE=<romfs folder> also
 //                       compares the bytes with the folder the pack was made from
 //     --boot            run the game to the first NVN call
+//     --lan             choose a local wireless invitation and run Raiders (Windows)
 //     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the loaded
 //                       save's first frame) passed S seconds, then exit 0 at that present
 //     --shot PNG        with --seconds: save that frame; env TOTK_GPU=null|vulkan selects the back end
@@ -30,6 +31,9 @@
 #include "gfx.h"
 #include "flight.h"
 #include "host.h"
+#ifdef _WIN32
+#include "lan_win.h"
+#endif
 #include "platform/platform.h"
 #include "sha256.h"
 
@@ -154,7 +158,8 @@ static void log_open(int game) {
     plat_append_write(g_log_file, g_log_early, n);
     g_log_bytes = n;
     __atomic_store_n(&g_log_state, LOG_FILE, __ATOMIC_RELEASE);
-    rt_log("version: %s (%s %s)", rt_port_version, rt_game_version ? "TotK" : "Bananza", rt_game_display);
+    rt_log("version: %s (%s %s)", rt_port_version,
+           !strcmp(rt_game_target, "raiders") ? "Raiders" : rt_game_version ? "TotK" : "Bananza", rt_game_display);
     rt_log("log: %s", g_log_path);
 }
 
@@ -519,10 +524,14 @@ static int selftest(void) {
 }
 
 static int usage(const char *argv0) {
-    fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR] [--profile DIR] [--selftest | --probe-loader | "
+    const char *lan = "";
+#ifdef _WIN32
+    if (!strcmp(rt_game_target, "raiders")) lan = "--lan | ";
+#endif
+    fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR] [--profile DIR] [%s--selftest | --probe-loader | "
                     "--probe-cfg | --probe-dpi | --probe-kernel | --probe-ipc | --probe-ipc-lifetime | --probe-services | --probe-fs | --probe-gfx-abi | "
                     "--probe-nvn | --probe-nvn-tex | --probe-window | --probe-shader | --probe-shader-geometry | --probe-vkmem | "
-                    "--probe-vkexec | --probe-vkgeometry | --probe-vkgeometry-passthrough | --probe-vkgeometry-passthrough-ordering | --probe-vkclear | --probe-vkcopy-astc | --probe-vkpool | --probe-vkreset | --probe-astc | --probe-movie | --probe-aoc | --prepare-shaders | --translate-shaders | --warm-shaders | --boot |--seconds S [--shot PNG]]\n", argv0);
+                    "--probe-vkexec | --probe-vkgeometry | --probe-vkgeometry-passthrough | --probe-vkgeometry-passthrough-ordering | --probe-vkclear | --probe-vkcopy-astc | --probe-vkpool | --probe-vkreset | --probe-astc | --probe-movie | --probe-aoc | --prepare-shaders | --translate-shaders | --warm-shaders | --boot |--seconds S [--shot PNG]]\n", argv0, lan);
     return 2;
 }
 
@@ -596,8 +605,11 @@ int main(int argc, char **argv) {
         } else if (!strcmp(argv[i], "--version")) {
             // The port version (VERSION, plus the commit of a checkout) and the game it was built for, so a report says
             // which build it came from.
-            printf("%s %s (%s %s)\n", rt_game_version ? "totk" : "dkb", rt_port_version,
-                   rt_game_version ? "Tears of the Kingdom" : "Donkey Kong Bananza", rt_game_display);
+            if (!strcmp(rt_game_target, "raiders"))
+                printf("spr %s (Splatoon Raiders %s)\n", rt_port_version, rt_game_display);
+            else
+                printf("%s %s (%s %s)\n", rt_game_version ? "totk" : "dkb", rt_port_version,
+                       rt_game_version ? "Tears of the Kingdom" : "Donkey Kong Bananza", rt_game_display);
             return 0;
         } else if (!strcmp(argv[i], "--shot")) {
             if (++i == argc) return usage(argv[0]);
@@ -610,6 +622,12 @@ int main(int argc, char **argv) {
     }
     if (cfg.shot && !cfg.seconds) return usage(argv[0]);
     if (cfg.seconds && mode) return usage(argv[0]);
+#ifdef _WIN32
+    if (mode && !strcmp(mode, "--lan") && !strcmp(rt_game_target, "raiders")) {
+        if (!lan_prompt()) return 0;
+        mode = NULL;
+    }
+#endif
     // --boot is a game run too: RecompLauncher (recomplauncher.json) and the bug-report steps of the release notes start
     // the game with it, and the players of #49 found no logs\dkb.log to attach.
     log_open(!mode || !strcmp(mode, "--boot"));

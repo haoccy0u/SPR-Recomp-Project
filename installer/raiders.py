@@ -41,6 +41,22 @@ STATE = 'spr-install.json'
 OWNER = '.spr-setup-owner.json'
 DEST_OWNER = '.spr-install-owner.json'
 EXE_NAME = 'spr-recomp' + B.EXE
+LAN_START = 'SPR-LAN.cmd'
+LAN_SCRIPT = (b'@echo off\r\ncd /d "%~dp0"\r\n'
+              b'start "" "%~dp0spr-recomp.exe" --lan\r\n')
+
+
+def install_lan_entry(dest):
+    """Add the optional Windows entry point without replacing a player's own script."""
+    path = dest / LAN_START
+    B.ensure_plain(path)
+    try:
+        with path.open('xb') as f:
+            f.write(LAN_SCRIPT)
+    except FileExistsError:
+        pass
+
+
 MODULES = ('main', 'sdk', 'subsdk0')
 EXEFS_FILES = ('main', 'main.npdm', 'rtld', 'sdk', 'subsdk0')
 NUP_PART = '.setup-nup'   # the .nup is extracted here, inside the install folder, then renamed into place
@@ -213,7 +229,7 @@ def nup_source(layout, path, select):
 def plain_destination(dest, dlls=()):
     files = (STATE, STATE + '.tmp', DEST_OWNER, '.dkb-setup.lock', 'dkb.ini', 'dkb.ini.tmp', 'totk.ini',
              'totk.ini.tmp', 'romfs-index.bin', 'seed-nvn2.bin', EXE_NAME, 'totk_xlate' + B.EXE, 'totk_xlate.id',
-             *PC_REDRAW_FILES, *(p.name for p in dlls))
+             LAN_START, *PC_REDRAW_FILES, *(p.name for p in dlls))
     for name in ('exefs', 'romfs', NUP_PART, XBOX_DIR, PC_DIR, *PC_REDRAW_DIRS, *files, *(name + '.setup-part' for name in files)):
         B.plain_tree(dest / name)
 
@@ -778,6 +794,8 @@ def main(options):
         rep.emit('start', release=layout.release, mode=ctx.mode, dev=layout.dev, dest=str(dest), log=str(log),
                  game=GAME, game_exe=EXE_NAME, steps=[s.id for s in steps])
         result = run_steps(steps, ctx)
+        if os.name == 'nt' and result == 'ok':
+            install_lan_entry(ctx.dest)  # Also restore a missing entry on a no-op reinstall.
     except InstallError as e:
         rep.error(e.id, e.params)
         result = 'failed'

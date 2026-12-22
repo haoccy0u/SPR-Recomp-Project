@@ -1,5 +1,15 @@
 # SPR Recomp
 
+## Windows local play preview
+
+This branch adds opt-in LAN rooms for the ship radio and keeps the Vulkan batching changes below.
+Run `SPR-LAN.cmd` from the installed game folder, or use `spr-recomp.exe --lan`.
+The host shares a new invitation privately. Each guest pastes it into the launcher.
+Everyone chooses **Local Play** at the radio. The usual launch stays offline.
+
+See [the Windows LAN guide](docs/lan.md) for setup, validation and current limitations.
+Everyone needs the same build and matching game version on their own PC.
+
 ## Vulkan performance branch · Batching uniform buffer writes
 
 This branch targets the slowdown during the boss fight on floor B3 of Chowda Buried Ruins

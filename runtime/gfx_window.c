@@ -23,6 +23,9 @@
 #include "gfx.h"
 #include "gfx_wsys.h"
 #include "input.h"
+#ifdef _WIN32
+#include "lan_win.h"
+#endif
 #include "nvn_api.h"
 #include "platform/platform.h"
 
@@ -73,6 +76,9 @@ void gfx_exit_release(void) {
         for (;;) plat_sleep_ms(1000);
     // A hung GPU or driver present must not keep the process alive: end it after a grace period regardless.
     plat_thread_spawn(exit_watchdog, NULL, "exitwd", 0);
+#ifdef _WIN32
+    lan_shutdown();
+#endif
     input_shutdown();   // takes the input lock: after the watchdog, so a thread stuck holding it cannot hold the exit
     // The queued present goes out first, without the start lock: the thread presenting it may be waiting for that lock
     // in gfx_window_start (or for the window thread, which a resize holds there).

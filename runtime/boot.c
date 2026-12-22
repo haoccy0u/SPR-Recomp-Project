@@ -19,6 +19,9 @@
 #include "gfx.h"
 #include "input.h"
 #include "kernel.h"
+#ifdef _WIN32
+#include "lan_win.h"
+#endif
 #include "nvn_api.h"
 #include "platform/platform.h"
 
@@ -417,6 +420,9 @@ static void boot_main(void *arg) {
     plat_thread_spawn(slow_watch_main, NULL, "slowwd", 0);
     PlatThread *warm = plat_thread_new(prewarm_main, NULL, "prewarm");
     ov_system_preload();
+#ifdef _WIN32
+    lan_install();
+#endif
     ldr_load(rt_config()->exefs);
     rt_patches_init();
     dkb_camera_init();

@@ -4,12 +4,26 @@
 """
 import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from installer import raiders as R  # noqa: E402
+
+
+class LanEntryTest(unittest.TestCase):
+    def test_adds_a_relative_lan_entry_and_preserves_customizations(self):
+        with tempfile.TemporaryDirectory() as root:
+            dest = Path(root) / 'game in a folder'
+            dest.mkdir()
+            R.install_lan_entry(dest)
+            p = dest / R.LAN_START
+            self.assertIn(b'"%~dp0spr-recomp.exe" --lan\r\n', p.read_bytes())
+            p.write_bytes(b'custom')
+            R.install_lan_entry(dest)
+            self.assertEqual(p.read_bytes(), b'custom')
 
 
 class PathOverlap(unittest.TestCase):
