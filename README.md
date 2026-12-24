@@ -1,172 +1,60 @@
-# SPR Recomp
+# SPR Recomp · GPU 优化版
 
-<a href="https://recomplauncher.com/game/spr-recomp-project"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+这是基于 SPR Recomp v0.3.1 的《斯普拉遁 涂击队》Windows x64 非官方优化版。渲染器合并了重复的 Vulkan 缓冲区写入，主要针对地下三层首领战掉帧的问题。联机版也包含这项优化。
 
-## Dont forget to follow me on twitter for updates on futures releases ! : https://x.com/Lyriiiie
+**[下载单机优化版 · Windows x64 ZIP](https://github.com/haoccy0u/SPR-Recomp-Project/releases/download/gpu-batch-0.3.1-1/SPR-Setup-0.3.1-GPU-Batch-1-Windows-x64.zip)** · [优化版源码](https://github.com/haoccy0u/SPR-Recomp-Project/tree/perf/batch-deferred-uniform-writes) · [发布说明](https://github.com/haoccy0u/SPR-Recomp-Project/releases/tag/gpu-batch-0.3.1-1) · [SHA-256 校验文件](https://github.com/haoccy0u/SPR-Recomp-Project/releases/download/gpu-batch-0.3.1-1/SPR-Setup-0.3.1-GPU-Batch-1-Windows-x64.zip.sha256)
 
-## Join the Discord for help, bug reports and release announcements: https://discord.gg/6XtgJrQ3RR
+**[中文联机指南](https://github.com/haoccy0u/SPR-Recomp-Project/blob/feature/raiders-lan/docs/lan.zh-CN.md)** · [联机版源码](https://github.com/haoccy0u/SPR-Recomp-Project/tree/feature/raiders-lan) · [中文项目说明](https://github.com/haoccy0u/SPR-Recomp-Project/blob/feature/raiders-lan/README.zh-CN.md) · [English](#english)
 
-## I will also mention that it's better to report issues on GitHub than on Recomp launcher
+> **单机版安装包不含联机功能。** 想和好友组队，请使用上面的联机版源码。默认分支 `raiders` 保留上游基础代码，在本页选择 **Code → Download ZIP** 只会下载基础版源码。
 
+## 单机版安装
 
-An unofficial static recompilation of *Splatoon Raiders* (Nintendo Switch 2) into a native Windows x86-64 executable
-with a Vulkan renderer. It is a **fork of [DKB Recomp](https://github.com/Lucas-blip-png/dkb-pc-recomp)**, retargeted
-from *Donkey Kong Bananza*; DKB Recomp is itself built on [TotK Recomp](https://github.com/valentderah/totk-pc-recomp).
-The lifter, Horizon host, and Vulkan backend are largely retained from those projects; this fork adds the Raiders
-target, its SDK instruction support, and the work needed for its RomFS, NVN 2 calls, and shaders. Bananza
-documentation remains as reference material for shared parts of the pipeline.
+请准备 Windows 10 或 11、支持 Vulkan 1.3 的显卡及自己的游戏数据。测试版本为游戏 `1.1.0`（更新 `65536`）。
 
-The ARM64 game code is translated to C ahead of time and compiled with Clang. At run time, the host implements the
-Switch services and answers NVN 2 graphics calls through Vulkan.
+1. 完整解压 **GPU Batch 1** 安装包，运行 `SPR-Setup\SPR-Setup.exe`，确认版本为 `0.3.1+750f3f3`。
+2. 选择自己的 `.nup` 文件或已提取的 ExeFS 和完整 RomFS，指定一个新的空目录。安装器会在本机编译游戏并准备着色器。已有存档的玩家请先备份 `profile` 目录。
+3. 安装完成后，在目标目录运行 `spr-recomp.exe`。GPU 合批默认开启，无需额外配置。
 
-**This project is not affiliated with or endorsed by Nintendo. It contains no game code or data: you need your own
-copy of the game, and the executable you build from it is for your own use only. Do not share builds.**
+安装包自带编译工具，不含游戏数据、密钥、存档或编译好的游戏程序。请勿分发安装生成的游戏目录。
 
-**If you are playing on AMD GPUs please see [AMD graphics cards](#amd-graphics-cards).**
+## 和好友联机
 
-(This is also HEAVILY Vibecoded and experimental just so you know, if there is any problem let me know, also yes it was played and tested on a very cheap PC)
+[联机分支](https://github.com/haoccy0u/SPR-Recomp-Project/tree/feature/raiders-lan)支持 **2–4 人**。从该分支按[构建说明](https://github.com/haoccy0u/SPR-Recomp-Project/blob/feature/raiders-lan/docs/building.md)编译后，用 `.\spr-recomp.exe --lan` 启动。如果已经安装联机预览版，直接双击游戏目录中的 `SPR-LAN.cmd`。
 
-## Status
+- **异地联机**时，大家先在 UU 里进入同一个云联机房间。游戏内无需填写 UU 房间号。
+- **房主**按 **F1** 或 **Esc**，点 **联机 → 复制邀请**，把邀请私发给好友。再到船上通讯机选择「本地联机」，按 **Y** 招募、**A** 确认。
+- **队员**从聊天里复制整条邀请，点 **联机 → 粘贴邀请**。检测到房主后，在通讯机选择「本地联机」，按 **X** 刷新、**A** 加入。
 
-**[Download the latest release](https://github.com/Elie-0066/SPR-Recomp-Project/releases/latest)** (Windows zip and Linux AppImage, no game data). **Early, playable in parts.** The title, the opening cutscene, the character creator, the hub and the first gameplay
-zone render and play at about 60 fps on the test machine (Ryzen 5 4500, RTX 3050). Known open issue: the game's
-neural-network upscaler is stood in for by FSR 1 EASU.
+目前已在同一台电脑上用两个独立实例验证组队和换房主。四人收发通过了程序测试，异地多机实战仍待验证。遇到问题可查看[按键对照](https://github.com/haoccy0u/SPR-Recomp-Project/blob/feature/raiders-lan/docs/lan.zh-CN.md#按键对照)和[常见问题](https://github.com/haoccy0u/SPR-Recomp-Project/blob/feature/raiders-lan/docs/lan.zh-CN.md#常见问题)。
 
-**Ultrawide.** The F1 menu's *Ultrawide* setting (Screen tab, after a restart) renders 21:9 (2560 x 1080, 3440 x 1440
-or 3840 x 1600) or 32:9 (3072 x 864 or 3840 x 1080) with the camera's view widened; the HUD keeps its 16:9 layout in the middle. Docked mode only. The F1 menu
-is in English, Russian and Korean.
+## GPU 优化原理与实测
 
-**Game versions.** Update 65536 is the only version SPR Recomp is developed and tested on. The setup also builds the base
-game (1.0.0) and later updates, but that support is **experimental**: it is not certain that they build, start or play
-correctly. The setup says so with a warning when it sees another version. Report problems on another version only after
-checking them on update 65536.
+在 [Chowda Buried Ruins 地下三层首领战](https://github.com/Elie-0066/SPR-Recomp-Project/issues/12)的一次采样中，每帧平均有约 **12,800 次**延迟执行的 uniform 缓冲区写入。许多写入在绘制前反复覆盖同一段数据，原来的渲染器会为每次写入分别记录复制命令。
 
-| Phase | State |
-| --- | --- |
-| Dump intake | Extracted base and update ExeFS/RomFS are read in place; no keys needed. |
-| Lifter | 259,913 functions in update 65536 across three modules; no unsupported instructions. |
-| Horizon host | Boots through `nnMain`, the RomFS mount, HID, audio, saves and the character creator. |
-| NVN 2 | Draws, passes, compute and presents work; a few procs (DLSS, dirty tile maps) are still missing. |
-| Shaders | Eglantine lowers all 3,690 seed stages. |
-| Gameplay | The first zone plays at about 60 fps, with the player's body. |
+优化版在原定的复制时机合并相邻或重叠的写入范围。重叠部分以最后一次写入为准，未写入的字节保持原样。每批只需一条 `vkCmdCopyBuffer` 命令，绘制顺序和 GPU 队列提交时机保持不变。
 
-The detailed, current phase plan is [docs/raiders-plan.md](docs/raiders-plan.md). Shared architecture, build instructions,
-and graphics notes are in [docs/architecture.md](docs/architecture.md), [docs/building.md](docs/building.md), and
-[docs/maxwell.md](docs/maxwell.md). Bananza-specific notes remain in the `bananza-*` documents for reference.
+**实机采样**　RTX 5070 Ti 在上述战斗中开启合批，840 帧平均 **59.96 FPS**。该次采样全程开启合批，无法据此估算帧率提升幅度。不同设备和场景的表现会有差异。
 
-## Game content boundary
+**Vulkan 合成测试**　下表为从提交到栅栏发出完成信号的耗时中位数，单位为毫秒。箭头左侧为关闭合批，右侧为开启合批。该指标只反映测试任务的耗时。
 
-This is a source-code fork; it does not include game files. Use your own legally obtained dump. Do not add game data,
-keys, extracted assets, generated game code, or derived shader files to commits, issues, or pull requests. Local paths
-belong in the ignored `config.local.toml`; generated and extracted files belong under ignored `build/` or `generated/`.
-Instructions for obtaining game files are not provided.
+| 写入模式 | RTX 5070 Ti | AMD Radeon 核显 |
+| --- | ---: | ---: |
+| 13,000 次写入，重复覆盖 8 段范围 | 10.81 → 0.42 | 2.67 → 0.48 |
+| 600 次写入，前后两半各有 300 个互不重叠的范围 | 0.81 → 0.79 | 0.22 → 0.23 |
 
-## Requirements
+重复覆盖较多时收益最明显，分散写入时差异很小。AMD 核显只测了上述合成任务。想在自己的电脑上对比，可在启动前设置环境变量 `TOTK_UB_BATCH=0` 恢复原始复制路径，移除该变量即可恢复默认设置。
 
-- Windows 10 or 11, or Linux (SteamOS included) with glibc 2.34 or later, on an x86-64 CPU with AVX2 (a CPU
-  with SSE4.2 but no AVX2 works too, more slowly: setup compiles the game for it). Linux is
-  **experimental** (see [Linux](#linux)); macOS is not supported.
-- A GPU with Vulkan 1.3 and a current driver. Tested on NVIDIA only; see [AMD graphics cards](#amd-graphics-cards).
-- 16 GB of RAM plus a large page file (the process commits about 11 GB); 32 GB is comfortable.
-- About 6 GB free for the build, besides the dump.
-- Your own dump of *Splatoon Raiders* update 65536, as a `.nup` file or as extracted ExeFS and RomFS folders. No keys are
-  needed.
-- To build from source: the toolchain in [docs/building.md](docs/building.md) (MSYS2 UCRT64 Clang, Ninja, Visual
-  Studio Build Tools, Python 3.12 and 3.14, the .NET SDK for the shader translator).
+[测试方法与数据](https://github.com/haoccy0u/SPR-Recomp-Project/blob/perf/batch-deferred-uniform-writes/README.md#what-we-measured) · [仅含渲染改动和测试的分支](https://github.com/haoccy0u/SPR-Recomp-Project/tree/pr/batch-deferred-uniform-writes) · [上游 PR #81](https://github.com/Elie-0066/SPR-Recomp-Project/pull/81)
 
-### AMD graphics cards
+## English
 
-Whether SPR Recomp runs on AMD (Radeon) GPUs is **unknown**. Every test so far was on an NVIDIA RTX 3050, and the
-maintainer has no machine with an AMD GPU to test on for now. The renderer only uses standard Vulkan, so it may work,
-but the upstream projects saw AMD-specific problems (DKB Recomp had a device loss on AMD only), and some workarounds in
-this code are tuned for NVIDIA's driver.
+**[GPU Batch 1 for Windows x64](https://github.com/haoccy0u/SPR-Recomp-Project/releases/tag/gpu-batch-0.3.1-1)** is the single-player preview. It batches repeated Vulkan uniform buffer writes. Run `SPR-Setup.exe` with your own game data. [Performance notes and benchmarks](https://github.com/haoccy0u/SPR-Recomp-Project/tree/perf/batch-deferred-uniform-writes)
 
-Version 0.1.8 has an **experimental** fix for AMD: a textured array the game never samples as a cube is no longer made
-cube compatible, a combination AMD's Windows driver is known to sample wrongly (it matches the glitching sky texture
-reported on a ROG Ally). Version 0.1.9 adds two more for AMD, from a report on an RX 9070 XT: the recorder thread is
-off by default (it crashed at launch), and the compressed sky cube gets no block views (its sky and water came out
-posterized). Version 0.2.0 adds three, from the logs of issues #2 and #14 and from mkw-recomp's AMD fixes: draws into
-compressed textures AMD cannot render into go through an intermediate image instead of being dropped, the game
-presents in relaxed FIFO where AMD's driver has no mailbox mode (a frame that misses the refresh no longer halves the
-frame rate), and the recorder thread fences its commands before handing them over. All these fixes are
-**experimental**: they were checked on NVIDIA only, so they are not a guarantee that every AMD problem is solved.
+For **local or UU cloud LAN play**, build the [multiplayer branch](https://github.com/haoccy0u/SPR-Recomp-Project/tree/feature/raiders-lan) and launch `spr-recomp.exe --lan`. The default `raiders` branch carries the upstream base code. [Windows LAN guide](https://github.com/haoccy0u/SPR-Recomp-Project/blob/feature/raiders-lan/docs/lan.md)
 
-If you have an AMD card, a report is very welcome either way: open an
-[issue](https://github.com/Elie-0066/SPR-Recomp-Project/issues) with your GPU, driver version, how far the game got
-and the log (`logs\dkb.log`), even if everything works.
+## 上游项目与许可
 
-## Install
+[SPR Recomp](https://github.com/Elie-0066/SPR-Recomp-Project) · 作者 [Elie-0066](https://github.com/Elie-0066)
 
-Download `SPR-Setup-<version>-windows.zip` from the [latest release](https://github.com/Elie-0066/SPR-Recomp-Project/releases/latest), unpack it into an empty
-folder and run `SPR-Setup.exe`. It needs nothing else installed: the compiler, Python and the shader translator are in
-the zip. The first install recompiles the whole game on your PC and takes about 30 minutes on a 6-core CPU (lifting,
-then compiling about 280 MB of generated C, then preparing the shaders); later starts are immediate.
-
-### Linux
-
-Download `SPR-Setup-<version>-x86_64.AppImage` from the same release, make it executable and run it
-(`chmod +x SPR-Setup-*.AppImage`, then `./SPR-Setup-*.AppImage`). It opens the same setup window and carries its own
-compiler and Python, built against the Steam Runtime, so nothing needs installing, which matters on SteamOS's read-only
-system. The finished install folder holds `spr-recomp`; start it with `./spr-recomp --boot`. The Linux package is
-**experimental**: the runtime has been built and played from a checkout on Fedora with an AMD GPU, but the AppImage is
-new and has not been played through yet. Reports, working or not, are welcome.
-
-From a source checkout, the same setup runs with the repository's Python environment. It builds the game in one go from a `.nup` file or the extracted update folders, identifies the dump's version first
-(warning when it is not the tested update 65536), and leaves a ready folder with `spr-recomp.exe` ([docs/installer.md](docs/installer.md)):
-
-```powershell
-.venv\Scripts\python.exe -m installer --game raiders --exefs <update-exefs> --romfs <complete-romfs> --dest <install-folder>
-.venv\Scripts\python.exe -m installer.gui
-```
-
-## Build
-
-The project uses the toolchain documented in [docs/building.md](docs/building.md): MSYS2 UCRT64 Clang and Ninja, plus
-the repository's Python environments. With the Raiders update's ExeFS and RomFS directories already extracted:
-
-```powershell
-.venv\Scripts\python.exe recomp\gen.py --exefs <update-exefs> --out generated\raiders
-.venv\Scripts\python.exe tools\build_game.py --version raiders --exefs <update-exefs> --romfs <update-romfs>
-```
-
-The build writes the executable and its derived index under `build\raiders`. Raiders' loose RomFS directory is indexed
-in place, so it does not need to be repacked into a second multi-gigabyte image. Running it:
-
-```powershell
-build\raiders\spr-recomp.exe --boot
-```
-
-Running, settings and logs are covered in [docs/dkb-testing.md](docs/dkb-testing.md); controls in
-[docs/controls.md](docs/controls.md).
-
-## Reporting problems and contributing
-
-Bugs go to the [issue tracker](https://github.com/Elie-0066/SPR-Recomp-Project/issues), with the template that fits: the commit you built, your GPU, driver and
-Windows version, the log (`logs\dkb.log` next to `spr-recomp.exe`) and the steps to reproduce. Never attach game files,
-keys, builds, shader caches or screenshots of the game. Issues about Raiders do not belong on the DKB Recomp or TotK
-Recomp trackers.
-
-Pull requests are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) first, and enable the content check before your first
-commit:
-
-```sh
-git config core.hooksPath .githooks
-```
-
-Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
-
-## Credits
-
-SPR Recomp stands on the work of [DKB Recomp](https://github.com/Lucas-blip-png/dkb-pc-recomp) and
-[TotK Recomp](https://github.com/valentderah/totk-pc-recomp) and their contributors, whose commits and authors are kept
-in this repository's history, and on the projects listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), among them
-LAS Recomp, MacNativeGames, Eglantine (Eden), Ryujinx, Dear ImGui and SDL.
-
-## Origins and licenses
-
-This fork retains code from DKB Recomp and, through it, TotK Recomp. The relevant upstream attributions and terms are
-in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The repository as a whole is GPL-3.0-or-later because it includes
-Eglantine's GPL shader lowering ([LICENSE](LICENSE)); files originating in TotK Recomp retain their MIT terms
-([LICENSE-MIT](LICENSE-MIT)). Third-party code keeps its own license. The game and its trademarks are not licensed by
-this repository. This is an independent, non-commercial fan project and is not affiliated with or endorsed by
-Nintendo.
+项目整体采用 [GPL-3.0-or-later](LICENSE)，源自 TotK Recomp 的相关文件保留 [MIT 许可](LICENSE-MIT)。其他组件见[第三方许可与致谢](THIRD_PARTY_NOTICES.md)。游戏及商标归各自权利人所有。本项目与任天堂无隶属关系，也未获其官方认可。
