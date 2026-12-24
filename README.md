@@ -1,5 +1,7 @@
 # SPR Recomp
 
+[简体中文](README.zh-CN.md) · [中文联机指南](docs/lan.zh-CN.md) · [Windows LAN guide](docs/lan.md)
+
 ## Windows local play and UU cloud LAN
 
 Play with two to four people on a local network or in a shared UU cloud LAN room.

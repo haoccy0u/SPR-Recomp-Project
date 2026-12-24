@@ -1,5 +1,7 @@
 # Playing together on Windows
 
+[中文联机指南](lan.zh-CN.md) · [中文项目介绍](../README.zh-CN.md) · [Project overview](../README.md)
+
 Two to four Windows PCs can use the ship radio on a trusted local network or in a shared UU cloud LAN room. Each player runs their own copy of the game and keeps their own save. The feature is experimental. Consoles, emulators and official online matchmaking are unsupported.
 
 ## Before starting
